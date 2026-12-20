@@ -11,6 +11,7 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
+
         super.onCreate(savedInstanceState)
 
         enableEdgeToEdge()
@@ -34,30 +35,40 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        val btnOdalar = findViewById<Button>(R.id.btnOdalar)
+        findViewById<Button>(
+            R.id.btnOdalar
+        ).setOnClickListener {
 
-        val btnMusteriler = findViewById<Button>(
-            R.id.btnMusteriler
-        )
-
-        btnOdalar.setOnClickListener {
-
-            val intent = Intent(
-                this,
-                OdalarActivity::class.java
+            startActivity(
+                Intent(this, OdalarActivity::class.java)
             )
-
-            startActivity(intent)
         }
 
-        btnMusteriler.setOnClickListener {
+        findViewById<Button>(
+            R.id.btnMusteriler
+        ).setOnClickListener {
 
-            val intent = Intent(
-                this,
-                MusterilerActivity::class.java
+            startActivity(
+                Intent(this, MusterilerActivity::class.java)
             )
+        }
 
-            startActivity(intent)
+        findViewById<Button>(
+            R.id.btnRezervasyonEkle
+        ).setOnClickListener {
+
+            startActivity(
+                Intent(this, RezervasyonEkleActivity::class.java)
+            )
+        }
+
+        findViewById<Button>(
+            R.id.btnRezervasyonlar
+        ).setOnClickListener {
+
+            startActivity(
+                Intent(this, RezervasyonlarActivity::class.java)
+            )
         }
     }
 }
