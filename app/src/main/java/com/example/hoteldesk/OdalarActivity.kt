@@ -1,12 +1,11 @@
 package com.example.hoteldesk
 
-import android.content.DialogInterface
 import android.database.sqlite.SQLiteConstraintException
+import android.database.sqlite.SQLiteException
 import android.os.Bundle
 import android.text.InputType
-import android.view.Gravity
+import android.view.View
 import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
@@ -28,10 +27,11 @@ class OdalarActivity : AppCompatActivity() {
     private lateinit var db: HotelDatabase
     private lateinit var odaListesi: LinearLayout
     private lateinit var edtOdaAra: EditText
+    private lateinit var txtBosListe: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
 
+        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_odalar)
 
@@ -57,290 +57,360 @@ class OdalarActivity : AppCompatActivity() {
 
         odaListesi = findViewById(R.id.odaListesi)
         edtOdaAra = findViewById(R.id.edtOdaAra)
+        txtBosListe = findViewById(R.id.txtBosListe)
 
-        val btnGeri = findViewById<Button>(R.id.btnGeri)
-        val btnOdaEkle = findViewById<Button>(R.id.btnOdaEkle)
+        findViewById<View>(R.id.btnGeri)
+            .setOnClickListener {
 
-        btnGeri.setOnClickListener {
-            finish()
-        }
+                finish()
+            }
 
-        btnOdaEkle.setOnClickListener {
-            odaFormuAc()
-        }
+        findViewById<View>(R.id.btnOdaEkle)
+            .setOnClickListener {
+
+                odaFormuAc()
+            }
 
         edtOdaAra.doAfterTextChanged {
+
             odalariListele()
         }
     }
 
     override fun onResume() {
-        super.onResume()
-        odalariListele()
-    }
 
-    private fun dp(deger: Int): Int {
-        return (deger * resources.displayMetrics.density).toInt()
+        super.onResume()
+
+        odalariListele()
     }
 
     private fun odalariListele() {
 
-        val tumOdalar = db.odaListele()
+        val odalar = db.odaListele()
 
-        val doluOda = tumOdalar.count { it.dolu }
-        val bosOda = tumOdalar.size - doluOda
+        val toplamOda = odalar.size
 
-        findViewById<TextView>(R.id.txtToplamOda).text =
-            tumOdalar.size.toString()
+        val doluOda = odalar.count {
+            it.dolu
+        }
 
-        findViewById<TextView>(R.id.txtBosOda).text =
-            bosOda.toString()
+        val rezerveOda = odalar.count {
+            !it.dolu && it.rezerve
+        }
 
-        findViewById<TextView>(R.id.txtDoluOda).text =
-            doluOda.toString()
+        val bosOda = toplamOda - doluOda - rezerveOda
+
+        findViewById<TextView>(R.id.txtToplamOda)
+            .text = toplamOda.toString()
+
+        findViewById<TextView>(R.id.txtBosOda)
+            .text = bosOda.toString()
+
+        findViewById<TextView>(R.id.txtRezerveOda)
+            .text = rezerveOda.toString()
+
+        findViewById<TextView>(R.id.txtDoluOda)
+            .text = doluOda.toString()
 
         val arama = edtOdaAra.text.toString().trim()
 
-        val odalar = tumOdalar.filter {
+        val filtrelenenOdalar = odalar.filter {
+
             it.odaNo.contains(arama, ignoreCase = true) ||
                     it.odaTipi.contains(arama, ignoreCase = true)
         }
 
         odaListesi.removeAllViews()
 
-        if (odalar.isEmpty()) {
+        if (filtrelenenOdalar.isEmpty()) {
 
-            val mesaj = TextView(this)
+            txtBosListe.visibility = View.VISIBLE
 
-            mesaj.text = if (tumOdalar.isEmpty()) {
+            txtBosListe.text = if (aramаBosMu(arama)) {
+
                 "Henüz oda eklenmedi."
+
             } else {
+
                 "Aramanıza uygun oda bulunamadı."
             }
 
-            mesaj.gravity = Gravity.CENTER
-            mesaj.textSize = 16f
-
-            mesaj.setPadding(0, dp(40), 0, 0)
-
-            mesaj.setTextColor(
-                ContextCompat.getColor(
-                    this, R.color.text_secondary
-                )
-            )
-
-            odaListesi.addView(mesaj)
             return
         }
 
-        val fiyatFormat = NumberFormat.getCurrencyInstance(
-            Locale.forLanguageTag("tr-TR")
+        txtBosListe.visibility = View.GONE
+
+        val paraFormati = NumberFormat.getCurrencyInstance(
+            Locale("tr", "TR")
         )
 
-        for (oda in odalar) {
+        for (oda in filtrelenenOdalar) {
 
-            val kart = layoutInflater.inflate(
+            val item = layoutInflater.inflate(
                 R.layout.item_oda,
                 odaListesi,
                 false
             )
 
-            kart.findViewById<TextView>(
-                R.id.txtOdaNo
-            ).text = "Oda ${oda.odaNo}"
+            item.findViewById<TextView>(R.id.txtOdaNo)
+                .text = "Oda ${oda.odaNo}"
 
-            kart.findViewById<TextView>(
-                R.id.txtOdaTipi
-            ).text = oda.odaTipi
+            item.findViewById<TextView>(R.id.txtOdaTipi)
+                .text = oda.odaTipi
 
             val fiyat = BigDecimal.valueOf(
-                oda.fiyatKurus, 2
+                oda.fiyatKurus,
+                2
             )
 
-            kart.findViewById<TextView>(
-                R.id.txtOdaFiyat
-            ).text = "${fiyatFormat.format(fiyat)} / gece"
+            item.findViewById<TextView>(R.id.txtOdaFiyat)
+                .text = "${paraFormati.format(fiyat)} / gece"
 
-            val txtDurum = kart.findViewById<TextView>(
+            val txtDurum = item.findViewById<TextView>(
                 R.id.txtOdaDurum
             )
 
-            txtDurum.text = if (oda.dolu) "Dolu" else "Boş"
+            when {
 
-            txtDurum.setTextColor(
-                ContextCompat.getColor(
-                    this,
-                    if (oda.dolu) R.color.danger
-                    else R.color.accent
-                )
-            )
+                oda.dolu -> {
 
-            kart.findViewById<Button>(
-                R.id.btnOdaDuzenle
-            ).setOnClickListener {
-                odaFormuAc(oda)
+                    txtDurum.text = "Dolu"
+
+                    txtDurum.setTextColor(
+                        ContextCompat.getColor(
+                            this,
+                            R.color.danger
+                        )
+                    )
+                }
+
+                oda.rezerve -> {
+
+                    txtDurum.text = "Rezerve"
+
+                    txtDurum.setTextColor(
+                        ContextCompat.getColor(
+                            this,
+                            R.color.warning
+                        )
+                    )
+                }
+
+                else -> {
+
+                    txtDurum.text = "Boş"
+
+                    txtDurum.setTextColor(
+                        ContextCompat.getColor(
+                            this,
+                            R.color.primary
+                        )
+                    )
+                }
             }
 
-            kart.findViewById<Button>(
-                R.id.btnOdaSil
-            ).setOnClickListener {
-                odaSilOnay(oda)
-            }
+            item.findViewById<View>(R.id.btnOdaDuzenle)
+                .setOnClickListener {
 
-            odaListesi.addView(kart)
+                    odaFormuAc(oda)
+                }
+
+            item.findViewById<View>(R.id.btnOdaSil)
+                .setOnClickListener {
+
+                    odaSil(oda)
+                }
+
+            odaListesi.addView(item)
         }
+    }
+
+    private fun aramаBosMu(arama: String): Boolean {
+
+        return arama.isBlank()
     }
 
     private fun odaFormuAc(oda: Oda? = null) {
 
         val form = LinearLayout(this).apply {
+
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(12), dp(24), dp(12))
+
+            val bosluk = (24 * resources.displayMetrics.density).toInt()
+
+            setPadding(bosluk, bosluk, bosluk, bosluk)
         }
 
         val edtOdaNo = EditText(this).apply {
+
             hint = "Oda numarası"
+
             inputType = InputType.TYPE_CLASS_TEXT
+
             setSingleLine(true)
+
+            setText(oda?.odaNo ?: "")
         }
 
-        val turler = arrayOf(
+        val txtOdaTipi = TextView(this).apply {
+
+            text = "Oda Tipi"
+
+            textSize = 14f
+        }
+
+        val odaTipleri = arrayOf(
             "Standart",
             "Deluxe",
             "Suit"
         )
 
-        val txtTip = TextView(this).apply {
-            text = "Oda türü"
-            setPadding(0, dp(16), 0, dp(4))
-        }
-
-        val spinnerTip = Spinner(this)
+        val spinnerOdaTipi = Spinner(this)
 
         val adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_item,
-            turler
+            odaTipleri
         )
 
         adapter.setDropDownViewResource(
             android.R.layout.simple_spinner_dropdown_item
         )
 
-        spinnerTip.adapter = adapter
+        spinnerOdaTipi.adapter = adapter
+
+        if (oda != null) {
+
+            val secim = odaTipleri.indexOf(oda.odaTipi)
+
+            if (secim >= 0) {
+
+                spinnerOdaTipi.setSelection(secim)
+            }
+        }
 
         val edtFiyat = EditText(this).apply {
+
             hint = "Gecelik fiyat (TL)"
 
             inputType = InputType.TYPE_CLASS_NUMBER or
                     InputType.TYPE_NUMBER_FLAG_DECIMAL
 
             setSingleLine(true)
+
+            if (oda != null) {
+
+                setText(
+                    BigDecimal.valueOf(
+                        oda.fiyatKurus,
+                        2
+                    ).toPlainString()
+                )
+            }
         }
 
         form.addView(edtOdaNo)
-        form.addView(txtTip)
-        form.addView(spinnerTip)
+        form.addView(txtOdaTipi)
+        form.addView(spinnerOdaTipi)
         form.addView(edtFiyat)
-
-        if (oda != null) {
-
-            edtOdaNo.setText(oda.odaNo)
-
-            spinnerTip.setSelection(
-                turler.indexOf(oda.odaTipi).coerceAtLeast(0)
-            )
-
-            edtFiyat.setText(
-                BigDecimal.valueOf(
-                    oda.fiyatKurus, 2
-                ).toPlainString()
-            )
-        }
 
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(
-                if (oda == null) "Yeni Oda Ekle"
-                else "Odayı Düzenle"
+                if (oda == null) {
+                    "Yeni Oda Ekle"
+                } else {
+                    "Odayı Düzenle"
+                }
             )
             .setView(form)
             .setNegativeButton("Vazgeç", null)
             .setPositiveButton("Kaydet", null)
             .create()
 
-        dialog.setOnShowListener {
+        dialog.show()
 
-            dialog.getButton(
-                DialogInterface.BUTTON_POSITIVE
-            ).setOnClickListener {
+        dialog.getButton(
+            android.app.AlertDialog.BUTTON_POSITIVE
+        ).setOnClickListener {
 
-                val odaNo = edtOdaNo.text.toString().trim()
-                val odaTipi = spinnerTip.selectedItem.toString()
+            val odaNo = edtOdaNo.text.toString().trim()
 
-                val fiyatKurus = try {
+            val odaTipi = spinnerOdaTipi.selectedItem.toString()
 
-                    edtFiyat.text.toString()
-                        .trim()
-                        .replace(',', '.')
-                        .toBigDecimalOrNull()
-                        ?.movePointRight(2)
-                        ?.longValueExact()
+            val fiyatKurus = try {
 
-                } catch (e: ArithmeticException) {
-                    null
+                edtFiyat.text.toString()
+                    .trim()
+                    .replace(',', '.')
+                    .toBigDecimalOrNull()
+                    ?.movePointRight(2)
+                    ?.longValueExact()
+
+            } catch (e: ArithmeticException) {
+
+                null
+            }
+
+            if (odaNo.isBlank()) {
+
+                edtOdaNo.error = "Oda numarası giriniz."
+
+                return@setOnClickListener
+            }
+
+            if (fiyatKurus == null || fiyatKurus <= 0) {
+
+                edtFiyat.error = "Geçerli bir fiyat giriniz."
+
+                return@setOnClickListener
+            }
+
+            try {
+
+                if (oda == null) {
+
+                    db.odaEkle(
+                        odaNo,
+                        odaTipi,
+                        fiyatKurus
+                    )
+
+                } else {
+
+                    db.odaGuncelle(
+                        oda.id,
+                        odaNo,
+                        odaTipi,
+                        fiyatKurus
+                    )
                 }
 
-                if (odaNo.isBlank()) {
-                    edtOdaNo.error = "Oda numarası giriniz."
-                    return@setOnClickListener
-                }
+                Toast.makeText(
+                    this,
+                    "Oda başarıyla kaydedildi.",
+                    Toast.LENGTH_SHORT
+                ).show()
 
-                if (fiyatKurus == null || fiyatKurus <= 0) {
-                    edtFiyat.error = "Geçerli bir fiyat giriniz."
-                    return@setOnClickListener
-                }
+                dialog.dismiss()
 
-                try {
+                odalariListele()
 
-                    if (oda == null) {
+            } catch (e: SQLiteConstraintException) {
 
-                        db.odaEkle(
-                            odaNo,
-                            odaTipi,
-                            fiyatKurus
-                        )
+                edtOdaNo.error = "Bu oda numarası zaten kayıtlı."
 
-                    } else {
+            } catch (e: SQLiteException) {
 
-                        db.odaGuncelle(
-                            oda.id,
-                            odaNo,
-                            odaTipi,
-                            fiyatKurus
-                        )
-                    }
-
-                    Toast.makeText(
-                        this,
-                        "Oda başarıyla kaydedildi.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-
-                    dialog.dismiss()
-                    odalariListele()
-
-                } catch (e: SQLiteConstraintException) {
-
-                    edtOdaNo.error =
-                        "Bu oda numarası zaten kayıtlı."
-                }
+                Toast.makeText(
+                    this,
+                    "Oda kaydedilemedi.",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
-
-        dialog.show()
     }
 
-    private fun odaSilOnay(oda: Oda) {
+    private fun odaSil(oda: Oda) {
 
         MaterialAlertDialogBuilder(this)
             .setTitle("Odayı Sil")
@@ -353,7 +423,6 @@ class OdalarActivity : AppCompatActivity() {
                 try {
 
                     db.odaSil(oda.id)
-                    odalariListele()
 
                     Toast.makeText(
                         this,
@@ -361,12 +430,22 @@ class OdalarActivity : AppCompatActivity() {
                         Toast.LENGTH_SHORT
                     ).show()
 
+                    odalariListele()
+
                 } catch (e: SQLiteConstraintException) {
 
                     Toast.makeText(
                         this,
-                        "Rezervasyonu bulunan oda silinemez.",
+                        "Rezervasyon kaydı bulunan oda silinemez.",
                         Toast.LENGTH_LONG
+                    ).show()
+
+                } catch (e: SQLiteException) {
+
+                    Toast.makeText(
+                        this,
+                        "Oda silinemedi.",
+                        Toast.LENGTH_SHORT
                     ).show()
                 }
             }
@@ -374,7 +453,9 @@ class OdalarActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+
         db.close()
+
         super.onDestroy()
     }
 }

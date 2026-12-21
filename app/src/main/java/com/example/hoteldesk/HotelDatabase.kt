@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
@@ -13,7 +14,8 @@ data class Oda(
     val odaNo: String,
     val odaTipi: String,
     val fiyatKurus: Long,
-    val dolu: Boolean
+    val dolu: Boolean,
+    val rezerve: Boolean = false
 )
 
 data class Musteri(
@@ -32,6 +34,13 @@ data class Rezervasyon(
     val toplamTutarKurus: Long,
     val durum: String
 )
+
+fun bugunTarihi(): String {
+
+    return SimpleDateFormat(
+        "yyyy-MM-dd", Locale.US
+    ).format(Date())
+}
 
 fun geceSayisi(giris: String, cikis: String): Long {
 
@@ -145,6 +154,7 @@ class HotelDatabase(context: Context) :
     fun odaListele(): List<Oda> {
 
         val odalar = mutableListOf<Oda>()
+        val bugun = bugunTarihi()
 
         val sorgu = """
             SELECT o.id, o.oda_no, o.oda_tipi, o.fiyat_kurus,
@@ -152,12 +162,22 @@ class HotelDatabase(context: Context) :
                 SELECT 1 FROM rezervasyonlar r
                 WHERE r.oda_id = o.id
                 AND r.durum = 'GIRIS_YAPILDI'
-            ) AS dolu
+            ) AS dolu,
+            EXISTS(
+                SELECT 1 FROM rezervasyonlar r
+                WHERE r.oda_id = o.id
+                AND r.durum = 'BEKLIYOR'
+                AND r.giris_tarihi <= ?
+                AND r.cikis_tarihi > ?
+            ) AS rezerve
             FROM odalar o
             ORDER BY o.oda_no COLLATE NOCASE
         """.trimIndent()
 
-        readableDatabase.rawQuery(sorgu, null).use { cursor ->
+        readableDatabase.rawQuery(
+            sorgu,
+            arrayOf(bugun, bugun)
+        ).use { cursor ->
 
             while (cursor.moveToNext()) {
 
@@ -167,7 +187,8 @@ class HotelDatabase(context: Context) :
                         odaNo = cursor.getString(1),
                         odaTipi = cursor.getString(2),
                         fiyatKurus = cursor.getLong(3),
-                        dolu = cursor.getInt(4) == 1
+                        dolu = cursor.getInt(4) == 1,
+                        rezerve = cursor.getInt(5) == 1
                     )
                 )
             }
@@ -355,6 +376,7 @@ class HotelDatabase(context: Context) :
             ).use { cursor ->
 
                 if (!cursor.moveToFirst()) {
+
                     throw IllegalStateException(
                         "Oda bulunamadı."
                     )
@@ -423,5 +445,132 @@ class HotelDatabase(context: Context) :
         }
 
         return rezervasyonlar
+    }
+
+    fun rezervasyonDurumGuncelle(
+        id: Long,
+        yeniDurum: String
+    ) {
+
+        val db = writableDatabase
+
+        db.beginTransaction()
+
+        try {
+
+            val sorgu = """
+                SELECT durum, oda_id,
+                giris_tarihi, cikis_tarihi
+                FROM rezervasyonlar
+                WHERE id = ?
+            """.trimIndent()
+
+            db.rawQuery(
+                sorgu,
+                arrayOf(id.toString())
+            ).use { cursor ->
+
+                if (!cursor.moveToFirst()) {
+
+                    throw IllegalStateException(
+                        "Rezervasyon bulunamadı."
+                    )
+                }
+
+                val mevcutDurum = cursor.getString(0)
+                val odaId = cursor.getLong(1)
+                val giris = cursor.getString(2)
+                val cikis = cursor.getString(3)
+                val bugun = bugunTarihi()
+
+                when (yeniDurum) {
+
+                    "GIRIS_YAPILDI" -> {
+
+                        if (mevcutDurum != "BEKLIYOR") {
+
+                            throw IllegalStateException(
+                                "Bu rezervasyona giriş yapılamaz."
+                            )
+                        }
+
+                        if (bugun < giris || bugun >= cikis) {
+
+                            throw IllegalStateException(
+                                "Bugün rezervasyon tarihleri içinde değil."
+                            )
+                        }
+
+                        val odaDolu = db.rawQuery(
+                            """
+                            SELECT id FROM rezervasyonlar
+                            WHERE oda_id = ?
+                            AND durum = 'GIRIS_YAPILDI'
+                            AND id != ?
+                            LIMIT 1
+                            """.trimIndent(),
+                            arrayOf(
+                                odaId.toString(),
+                                id.toString()
+                            )
+                        ).use { kontrol ->
+
+                            kontrol.moveToFirst()
+                        }
+
+                        if (odaDolu) {
+
+                            throw IllegalStateException(
+                                "Odada halen başka bir müşteri konaklıyor."
+                            )
+                        }
+                    }
+
+                    "TAMAMLANDI" -> {
+
+                        if (mevcutDurum != "GIRIS_YAPILDI") {
+
+                            throw IllegalStateException(
+                                "Önce check-in yapılmalıdır."
+                            )
+                        }
+                    }
+
+                    "IPTAL" -> {
+
+                        if (mevcutDurum != "BEKLIYOR") {
+
+                            throw IllegalStateException(
+                                "Yalnızca bekleyen rezervasyon iptal edilebilir."
+                            )
+                        }
+                    }
+
+                    else -> {
+
+                        throw IllegalStateException(
+                            "Geçersiz rezervasyon durumu."
+                        )
+                    }
+                }
+            }
+
+            val values = ContentValues().apply {
+                put("durum", yeniDurum)
+            }
+
+            db.update(
+                "rezervasyonlar",
+                values,
+                "id = ?",
+                arrayOf(id.toString())
+            )
+
+            db.setTransactionSuccessful()
+
+        } finally {
+
+            db.endTransaction()
+        }
     }
 }

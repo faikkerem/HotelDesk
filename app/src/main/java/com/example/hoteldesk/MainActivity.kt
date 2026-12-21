@@ -2,7 +2,9 @@ package com.example.hoteldesk
 
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Button
+import android.view.View
+import android.widget.ProgressBar
+import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -10,10 +12,10 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var db: HotelDatabase
+
     override fun onCreate(savedInstanceState: Bundle?) {
-
         super.onCreate(savedInstanceState)
-
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
 
@@ -35,40 +37,95 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        findViewById<Button>(
-            R.id.btnOdalar
-        ).setOnClickListener {
+        db = HotelDatabase(this)
 
-            startActivity(
-                Intent(this, OdalarActivity::class.java)
-            )
+        findViewById<View>(R.id.btnOdalar)
+            .setOnClickListener {
+
+                startActivity(
+                    Intent(this, OdalarActivity::class.java)
+                )
+            }
+
+        findViewById<View>(R.id.btnMusteriler)
+            .setOnClickListener {
+
+                startActivity(
+                    Intent(this, MusterilerActivity::class.java)
+                )
+            }
+
+        findViewById<View>(R.id.btnRezervasyonEkle)
+            .setOnClickListener {
+
+                startActivity(
+                    Intent(this, RezervasyonEkleActivity::class.java)
+                )
+            }
+
+        findViewById<View>(R.id.btnRezervasyonlar)
+            .setOnClickListener {
+
+                startActivity(
+                    Intent(this, RezervasyonlarActivity::class.java)
+                )
+            }
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        istatistikleriGuncelle()
+    }
+
+    private fun istatistikleriGuncelle() {
+
+        val odalar = db.odaListele()
+
+        val toplamOda = odalar.size
+
+        val doluOda = odalar.count {
+            it.dolu
         }
 
-        findViewById<Button>(
-            R.id.btnMusteriler
-        ).setOnClickListener {
-
-            startActivity(
-                Intent(this, MusterilerActivity::class.java)
-            )
+        val rezerveOda = odalar.count {
+            !it.dolu && it.rezerve
         }
 
-        findViewById<Button>(
-            R.id.btnRezervasyonEkle
-        ).setOnClickListener {
+        val bosOda = toplamOda - doluOda - rezerveOda
 
-            startActivity(
-                Intent(this, RezervasyonEkleActivity::class.java)
-            )
+        val dolulukOrani = if (toplamOda > 0) {
+
+            (doluOda * 100) / toplamOda
+
+        } else {
+
+            0
         }
 
-        findViewById<Button>(
-            R.id.btnRezervasyonlar
-        ).setOnClickListener {
+        findViewById<TextView>(R.id.txtToplamOda)
+            .text = "Toplam $toplamOda oda"
 
-            startActivity(
-                Intent(this, RezervasyonlarActivity::class.java)
-            )
-        }
+        findViewById<TextView>(R.id.txtBosOda)
+            .text = bosOda.toString()
+
+        findViewById<TextView>(R.id.txtRezerveOda)
+            .text = rezerveOda.toString()
+
+        findViewById<TextView>(R.id.txtDoluOda)
+            .text = doluOda.toString()
+
+        findViewById<TextView>(R.id.txtDoluluk)
+            .text = "%$dolulukOrani"
+
+        findViewById<ProgressBar>(R.id.progressDoluluk)
+            .progress = dolulukOrani
+    }
+
+    override fun onDestroy() {
+
+        db.close()
+
+        super.onDestroy()
     }
 }
